@@ -86,7 +86,7 @@ and adds the item to `~/.local/share/gpaste/voice.xml` itself.
 ## Limitations
 
 - Every live update re-transcribes the whole recording, so updates slow down on long dictations (each 30 s
-  of audio adds about 0.25 s). Recordings stop at five minutes.
+  of audio adds about 0.25 s). Recordings stop at 30 minutes.
 - Audio past 30 s is cut into windows without overlap; a word at a cut can come out wrong.
 - The bar takes keyboard focus when it appears. It only reacts to Escape, but keys typed while it is focused
   do not reach the application underneath.

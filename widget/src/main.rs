@@ -24,7 +24,9 @@ const RATE: usize = 16_000;
 /// Do not ask for a live update before this much audio exists / has been added.
 const FIRST_PARTIAL: usize = RATE / 2;
 const PARTIAL_STEP: usize = RATE * 2 / 5;
-const MAX_RECORDING: Duration = Duration::from_secs(300);
+/// A guard against a recording left running; the badge counts down the last part.
+const MAX_RECORDING: Duration = Duration::from_secs(30 * 60);
+const WARN_BEFORE_LIMIT: Duration = Duration::from_secs(30);
 const HIDE_AFTER: Duration = Duration::from_millis(1600);
 const QUIT_AFTER_IDLE: Duration = Duration::from_secs(600);
 const SHOWN_CHARS: usize = 120;
@@ -155,6 +157,16 @@ fn copy_via_gpaste(text: &str) -> bool {
         let _ = std::fs::write(&tmp, updated).and_then(|_| std::fs::rename(&tmp, &file));
     }
     copied
+}
+
+/// The recording clock, or a countdown when the time limit is close.
+fn badge_text(elapsed: Duration) -> String {
+    let left = MAX_RECORDING.saturating_sub(elapsed);
+    if left <= WARN_BEFORE_LIMIT {
+        format!("stops in {}s", left.as_secs_f32().ceil() as u64)
+    } else {
+        format!("{}:{:02}", elapsed.as_secs() / 60, elapsed.as_secs() % 60)
+    }
 }
 
 fn engine_path() -> PathBuf {
@@ -504,7 +516,7 @@ impl App {
             let due = have >= FIRST_PARTIAL && have >= st.sent_samples + PARTIAL_STEP;
             (started.elapsed(), st.ready && st.outstanding.is_empty() && due)
         };
-        self.badge.set_label(&format!("{}:{:02}", elapsed.as_secs() / 60, elapsed.as_secs() % 60));
+        self.badge.set_label(&badge_text(elapsed));
         if elapsed >= MAX_RECORDING {
             self.finish();
         } else if want_partial {
@@ -659,6 +671,14 @@ mod tests {
         let fresh = gpaste_file_with(None, "x", "c").unwrap();
         assert!(fresh.starts_with("<?xml") && fresh.contains("uuid=\"c\"") && fresh.ends_with("</history>\n"));
         assert_eq!(gpaste_file_with(Some("<history version=\"3.0\">"), "x", "d"), None);
+    }
+
+    #[test]
+    fn badge_counts_down_near_the_limit() {
+        assert_eq!(badge_text(Duration::from_secs(65)), "1:05");
+        assert_eq!(badge_text(MAX_RECORDING - Duration::from_secs(31)), "29:29");
+        assert_eq!(badge_text(MAX_RECORDING - Duration::from_millis(9500)), "stops in 10s");
+        assert_eq!(badge_text(MAX_RECORDING + Duration::from_secs(1)), "stops in 0s");
     }
 
     #[test]
