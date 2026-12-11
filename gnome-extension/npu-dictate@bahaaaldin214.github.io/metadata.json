@@ -1,0 +1,7 @@
+{
+  "uuid": "npu-dictate@bahaaaldin214.github.io",
+  "name": "NPU Dictate placement",
+  "description": "Keeps the NPU Dictate widget at the bottom centre of the screen, above other windows and on every workspace.",
+  "shell-version": ["48", "49", "50", "51"],
+  "url": "https://github.com/bahaaaldin214/npu-dictate"
+}

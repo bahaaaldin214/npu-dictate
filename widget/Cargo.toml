@@ -1,0 +1,10 @@
+[package]
+name = "npu-dictate"
+version = "0.1.0"
+edition = "2021"
+description = "Record speech, transcribe it on the Snapdragon NPU, copy the text to the clipboard"
+license = "MIT"
+
+[dependencies]
+async-channel = "2.5.0"
+gtk4 = "0.11.5"

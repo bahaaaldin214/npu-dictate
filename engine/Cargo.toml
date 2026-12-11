@@ -1,0 +1,13 @@
+[package]
+name = "npu-whisper"
+version = "0.1.0"
+edition = "2021"
+description = "Whisper speech-to-text on the Snapdragon X Elite NPU (Qualcomm QNN HTP) under Linux"
+license = "MIT"
+
+[dependencies]
+rustfft = "6"
+serde_json = "1"
+
+[build-dependencies]
+cc = "1"

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NPU Dictate
+Comment=Dictate with live transcript on the Snapdragon NPU; the text is copied to the clipboard
+Exec=npu-dictate
+Icon=audio-input-microphone
+Categories=Utility;Accessibility;
+StartupNotify=false
