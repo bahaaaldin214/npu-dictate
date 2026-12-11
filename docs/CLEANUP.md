@@ -45,7 +45,18 @@ Rules cannot repair a sentence that was abandoned half way, restore missing punc
   stages run first so the model sees less noise, and the output is rejected (falling back to the
   stage 2 text) when it differs from the input by more than a set share of words.
 
-Which model, and how it is converted, is not decided yet.
+#### Candidates (researched 2026-12-11)
+
+| Approach | For | Against |
+|---|---|---|
+| Qwen3-0.6B or 1.7B, Qualcomm's prebuilt 4-bit builds for Snapdragon X Elite, run with Genie (the SDK's text-generation runtime) | Apache-2.0 weights; can fix misheard words and abandoned sentences; no conversion work | Qualcomm's published speeds are 22 tokens/s (0.6B) and 19 tokens/s (1.7B) at the packaged 4096-token context, so a few hundred words take tens of seconds unless the text is cleaned sentence by sentence; Genie is only documented for Qualcomm's Linux boards, not laptops |
+| A punctuation/capitalisation model (`1-800-BAD-CODE/punct_cap_seg_en`, Apache-2.0) plus a small tagger that marks words to delete, converted the same way as the recogniser | Tiny and fast; cannot invent text | Does not fix misheard words; no openly licensed disfluency tagger was found, so one would have to be trained |
+| A fine-tuned small T5 | Small | No recipe for the NPU; needs training data |
+
+First attempt: the Qwen3-0.6B package (built with QAIRT 2.51) was run with `genie-t2t-run` from QAIRT
+2.45, which this project uses. The 2.45 SDK does include Genie for Linux aarch64 and it starts, but
+loading the model fails (`Could not create context from binary … err 5000`), as expected when a model is
+newer than the runtime. Next step: the same test with the QAIRT 2.51 runtime.
 
 ### 4. Suggestions for the word list (planned)
 
@@ -63,6 +74,8 @@ The goal is `git clone`, one install command, and a working dictation key:
   conversion scripts here so anyone can rebuild them;
 - the install script fetches the models and checks their SHA-256 sums.
 
-Open question: the Qualcomm QNN runtime libraries the NPU needs come from Qualcomm's AI Runtime SDK
-under Qualcomm's own licence. Unless that licence allows redistribution, the install script will have to
-download the SDK from Qualcomm rather than ship those files.
+The Qualcomm runtime libraries the NPU needs are under Qualcomm's licence (LICENSE.pdf in the AI Runtime
+SDK). Its grant allows distributing them "solely in object code format and as incorporated in Your
+software application" and not "on a standalone basis". So they may be able to ship inside an application
+release, but not as a bare download; until that is settled the install script fetches the SDK from
+Qualcomm. (This is a reading of the licence text, not legal advice.)
