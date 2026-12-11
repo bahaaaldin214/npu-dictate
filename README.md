@@ -74,6 +74,13 @@ Without the extension the bar still works; it just opens wherever the compositor
 - The engine computes the log-mel features on the CPU, runs the encoder on the NPU in 30 s windows (long
   audio is cut at pauses) and runs the token-and-duration decoder on the NPU step by step.
 
+## Cleanup
+
+Before the text is copied, spoken fillers ("um", "uh") and stammered repeats are removed, and your own
+corrections from `~/.config/npu-dictate/words.txt` are applied (`wrong => right`, one per line; see
+`data/words.example.txt`). `npu-dictate --tidy < text` runs just this step. A cleanup model on the NPU is
+planned: see [docs/CLEANUP.md](docs/CLEANUP.md).
+
 ## GPaste
 
 If the GPaste clipboard manager is running, dictations are filed in a separate GPaste history named

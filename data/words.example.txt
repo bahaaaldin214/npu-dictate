@@ -1,0 +1,5 @@
+# Corrections applied to every dictation, after fillers and stammers are removed.
+# One per line:  what the recogniser writes => what you meant
+# Matching ignores case and only replaces whole words or phrases.
+GP paste => GPaste
+GP pay => GPaste

@@ -6,6 +6,8 @@
 //!
 //! Speech recognition is done by `npu-whisper --serve`, which keeps the model
 //! loaded on the NPU. Audio comes from `pw-record`.
+mod cleanup;
+
 use gtk4 as gtk;
 use gtk::{gdk, glib, prelude::*};
 use std::{
@@ -24,6 +26,8 @@ const RATE: usize = 16_000;
 /// Do not ask for a live update before this much audio exists / has been added.
 const FIRST_PARTIAL: usize = RATE / 2;
 const PARTIAL_STEP: usize = RATE * 2 / 5;
+/// Audio sent for a live update: the engine's one 30 s window, minus a margin.
+const PARTIAL_WINDOW: usize = RATE * 28;
 /// A guard against a recording left running; the badge counts down the last part.
 const MAX_RECORDING: Duration = Duration::from_secs(30 * 60);
 const WARN_BEFORE_LIMIT: Duration = Duration::from_secs(30);
@@ -205,6 +209,8 @@ struct State {
 }
 
 struct App {
+    /// The user's corrections, read once at start (see `cleanup`).
+    words: Vec<cleanup::Fix>,
     app: gtk::Application,
     window: gtk::ApplicationWindow,
     dot: gtk::Box,
@@ -260,7 +266,7 @@ impl App {
         window.set_child(Some(&pill));
 
         let (tx, rx) = async_channel::unbounded::<Event>();
-        let this = Rc::new(App { app: app.clone(), window, dot, badge, text, state: RefCell::new(State::default()), tx });
+        let this = Rc::new(App { app: app.clone(), window, dot, badge, text, words: cleanup::load_words(), state: RefCell::new(State::default()), tx });
         this.start_engine();
 
         glib::spawn_future_local({
@@ -492,7 +498,10 @@ impl App {
         let bytes = {
             let pcm = shared.lock().unwrap();
             st.sent_samples = pcm.len();
-            wav_bytes(&pcm)
+            // A live update only needs the recent part (the bar shows the last line or
+            // so); sending everything made updates slower the longer one spoke.
+            let from = if kind == Kind::Partial { pcm.len().saturating_sub(PARTIAL_WINDOW) } else { 0 };
+            wav_bytes(&pcm[from..])
         };
         if kind == Kind::Final {
             st.final_pending = false;
@@ -574,6 +583,8 @@ impl App {
         if std::env::var_os("NPU_DICTATE_DEBUG").is_some() {
             eprintln!("{} {ms} ms: {text}", if kind == Kind::Final { "final" } else { "partial" });
         }
+        let tidied = cleanup::tidy(text, &self.words);
+        let text = tidied.as_str();
         if !text.is_empty() {
             self.say(&tail(text, SHOWN_CHARS), false);
         }
@@ -635,6 +646,13 @@ impl App {
 }
 
 fn main() -> glib::ExitCode {
+    // `npu-dictate --tidy < text`: run only the cleanup rules, for trying out a word list.
+    if std::env::args().nth(1).as_deref() == Some("--tidy") {
+        let mut text = String::new();
+        let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut text);
+        println!("{}", cleanup::tidy(text.trim(), &cleanup::load_words()));
+        return glib::ExitCode::SUCCESS;
+    }
     let app = gtk::Application::builder().application_id("io.github.bahaaaldin214.NpuDictate").build();
     let instance: Rc<RefCell<Option<Rc<App>>>> = Rc::default();
     // Every launch lands here: the first one builds the widget, later ones reach
