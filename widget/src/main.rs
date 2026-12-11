@@ -28,6 +28,7 @@ const MAX_RECORDING: Duration = Duration::from_secs(300);
 const HIDE_AFTER: Duration = Duration::from_millis(1600);
 const QUIT_AFTER_IDLE: Duration = Duration::from_secs(600);
 const SHOWN_CHARS: usize = 120;
+const TOGGLE_DEBOUNCE: Duration = Duration::from_millis(500);
 
 /// What the engine process reports back.
 #[derive(Debug, PartialEq)]
@@ -116,6 +117,7 @@ struct State {
     sent_samples: usize,
     finishing: bool,
     final_pending: bool,
+    last_toggle: Option<Instant>,
 }
 
 struct App {
@@ -291,6 +293,15 @@ impl App {
 
     /// The shortcut: start listening, or finish and copy.
     fn toggle(self: &Rc<Self>) {
+        // One physical key press can arrive twice (two shortcuts matching the same key,
+        // or key repeat); without this the second would finish what the first started.
+        {
+            let mut st = self.state.borrow_mut();
+            if st.last_toggle.is_some_and(|t| t.elapsed() < TOGGLE_DEBOUNCE) {
+                return;
+            }
+            st.last_toggle = Some(Instant::now());
+        }
         if self.recording() {
             self.finish();
         } else if !self.state.borrow().finishing {
