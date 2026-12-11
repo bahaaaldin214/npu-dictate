@@ -209,7 +209,7 @@ window.npu-dictate { background: transparent; }
   color: #f5f5f7;
   border-radius: 26px;
   border: 1px solid alpha(white, 0.10);
-  box-shadow: 0 6px 22px alpha(black, 0.38);
+  box-shadow: 0 1px 4px alpha(black, 0.45);
   padding: 13px 20px;
 }
 .npu-dot { min-width: 11px; min-height: 11px; border-radius: 50%; background: alpha(white, 0.35); }
@@ -233,7 +233,7 @@ impl App {
             gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
         }
         // A dark pill: status dot, the newest words, and a small badge (timer / result).
-        let pill = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(14).margin_top(10).margin_bottom(22).margin_start(22).margin_end(22).build();
+        let pill = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(14).margin_top(6).margin_bottom(5).margin_start(8).margin_end(8).build();
         pill.add_css_class("npu-pill");
         let dot = gtk::Box::builder().valign(gtk::Align::Center).build();
         dot.add_css_class("npu-dot");
