@@ -7,7 +7,7 @@ clipboard, what exists today, and what is planned.
 ## Pipeline
 
 ```
-microphone -> Parakeet on the NPU -> 1. rules -> 2. word list -> 3. cleanup model (planned) -> clipboard
+microphone -> Parakeet on the NPU -> 1. rules -> 2. word list -> 3. cleanup model (shelved) -> clipboard
                                                       ^                    |
                                                       +--- 4. suggestions -+   (planned)
 ```
@@ -33,7 +33,7 @@ Matching ignores case and only replaces whole words or phrases. `data/words.exam
 point. Try a list without recording anything: `npu-dictate --tidy < some-text.txt`.
 Set `NPU_DICTATE_RAW=1` to switch stages 1 and 2 off.
 
-### 3. Cleanup model on the NPU (planned)
+### 3. Cleanup model on the NPU (tried, shelved)
 
 Rules cannot repair a sentence that was abandoned half way, restore missing punctuation, or guess that
 "kicks and googles" was "kicks and giggles". A small language model can. Requirements:
@@ -80,10 +80,25 @@ Quality with the 0.6B model, three passages from real dictations:
   don't want to say"). It also changed things it should not have ("it was top left corner" -> "was the
   top-left corner", "let me tell call" -> "let me tell you") and left lower-case "i" in places.
 
-So the runtime question is answered; the open work is quality: try Qwen3-1.7B, tune the instruction,
-feed one sentence group at a time, and add the word-difference guard described above.
+#### Outcome (2026-12-11): model stage shelved
 
-### 4. Suggestions for the word list (planned)
+The aim was then widened from tidying to condensing: turn a rambling dictation into a short brief for an
+AI assistant, apply spoken self-corrections ("scratch that", "sorry I meant"), write spelled-out
+abbreviations once with the full form in parentheses, and start with "Dictation Summary: ".
+
+- On a 117-word test with two worked examples in the prompt, Qwen3-1.7B applied the corrections and the
+  abbreviation rule correctly (4.9 s); Qwen3-0.6B kept a withdrawn name.
+- On a real 1,598-word dictation, Qwen3-1.7B given the whole text copied it back almost verbatim (83 s,
+  23 tokens/s) and echoed a prompt example. Given ten 140-word sections it halved the text in 60 s but
+  reversed one instruction, echoed the example again and garbled another point.
+
+Neither model is reliable enough to stand between a speaker and the assistant acting on their words, so
+no model stage ships. The rule and word-list stages remain. What carries over for a future attempt
+(a larger model, or one trained for this task): Genie works on this hardware under Linux with QAIRT
+2.53, prebuilt Qualcomm packages load as-is, worked examples as earlier chat turns help far more than
+instructions, and any model stage needs a guard against reversed meaning, not just against length.
+
+### 4. Suggestions for the word list (depends on stage 3)
 
 Whenever the model changes a word or phrase, the pair (heard, corrected) is counted in
 `~/.local/share/npu-dictate/suggestions`. Pairs that recur are the "commonly missed words". A small

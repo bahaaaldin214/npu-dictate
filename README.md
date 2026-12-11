@@ -78,8 +78,8 @@ Without the extension the bar still works; it just opens wherever the compositor
 
 Before the text is copied, spoken fillers ("um", "uh") and stammered repeats are removed, and your own
 corrections from `~/.config/npu-dictate/words.txt` are applied (`wrong => right`, one per line; see
-`data/words.example.txt`). `npu-dictate --tidy < text` runs just this step. A cleanup model on the NPU is
-planned: see [docs/CLEANUP.md](docs/CLEANUP.md).
+`data/words.example.txt`). `npu-dictate --tidy < text` runs just this step. A cleanup model on the NPU was tried and shelved;
+[docs/CLEANUP.md](docs/CLEANUP.md) has the measurements.
 
 ## GPaste
 
