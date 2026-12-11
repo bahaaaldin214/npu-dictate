@@ -85,6 +85,78 @@ fn tail(text: &str, max_chars: usize) -> String {
     format!("… {cut}")
 }
 
+/// Runs `gpaste-client` with a time limit (it can block when the daemon is busy).
+fn gpaste(args: &[&str]) -> Option<String> {
+    let out = Command::new("timeout").arg("3").arg("gpaste-client").args(args).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// A GPaste history file (format 2.0) with `text` inserted as the newest item.
+/// `existing` is the current file contents, if the file exists. `None` if the
+/// contents are not a format this code knows.
+fn gpaste_file_with(existing: Option<&str>, text: &str, uuid: &str) -> Option<String> {
+    const OPEN: &str = "<history version=\"2.0\">";
+    let fresh = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{OPEN}\n</history>\n");
+    let base = existing.unwrap_or(&fresh);
+    let at = base.find(OPEN)? + OPEN.len();
+    // "]]>" cannot appear inside CDATA; split it across two sections.
+    let item = format!("\n  <item kind=\"Text\" uuid=\"{uuid}\">\n    <value><![CDATA[{}]]></value>\n  </item>", text.replace("]]>", "]]]]><![CDATA[>"));
+    Some(format!("{}{item}{}", &base[..at], &base[at..]))
+}
+
+/// Files the dictation in GPaste's `voice` history (see `NPU_DICTATE_GPASTE_HISTORY`)
+/// and puts it on the clipboard, without it landing in the history the user has
+/// selected. Returns false when that is not possible, so the caller can fall back.
+///
+/// GPaste only keeps the selected history in memory; the others are files. Switching
+/// histories would replace the clipboard with the other history's newest item, so
+/// instead: pause tracking, set the clipboard, resume, and add the item to the file.
+fn copy_via_gpaste(text: &str) -> bool {
+    let target = std::env::var("NPU_DICTATE_GPASTE_HISTORY").unwrap_or_else(|_| "voice".into());
+    if target.is_empty() || target.contains('/') {
+        return false;
+    }
+    let Some(current) = gpaste(&["get-history"]) else { return false };
+    if current == target {
+        return gpaste(&["add", text]).is_some();
+    }
+    let setting = |key: &str| Command::new("gsettings").args(["get", "org.gnome.GPaste", key]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    if setting("storage-backend").as_deref() != Some("'file'") {
+        return false; // other backends: let the clipboard manager file it as usual
+    }
+    let data = std::env::var("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/share"));
+    let file = data.join("gpaste").join(format!("{target}.xml"));
+    let existing = std::fs::read_to_string(&file).ok();
+    let Ok(uuid) = std::fs::read_to_string("/proc/sys/kernel/random/uuid") else { return false };
+    let Some(updated) = gpaste_file_with(existing.as_deref(), text, uuid.trim()) else { return false };
+
+    let was_tracking = setting("track-changes").as_deref() == Some("true");
+    if was_tracking && gpaste(&["stop"]).is_none() {
+        return false;
+    }
+    let copied = Command::new("wl-copy")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .and_then(|mut c| {
+            c.stdin.take().map(|mut i| i.write_all(text.as_bytes())).transpose()?;
+            c.wait()
+        })
+        .map(|s| s.success())
+        .unwrap_or(false);
+    // Give the daemon time to see (and ignore) the clipboard change before tracking resumes.
+    std::thread::sleep(Duration::from_millis(350));
+    if was_tracking {
+        gpaste(&["start"]);
+    }
+    if copied {
+        let tmp = file.with_extension("xml.npu-dictate");
+        let _ = std::fs::write(&tmp, updated).and_then(|_| std::fs::rename(&tmp, &file));
+    }
+    copied
+}
+
 fn engine_path() -> PathBuf {
     let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
     let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("npu-whisper")));
@@ -516,8 +588,13 @@ impl App {
         self.quit_when_idle();
     }
 
-    /// `wl-copy` works even when this window is not focused; GTK's clipboard is the fallback.
+    /// Puts the text on the clipboard. With GPaste running, the dictation is filed in
+    /// its own history (default `voice`, see `NPU_DICTATE_GPASTE_HISTORY`) so ordinary
+    /// copies and dictations stay apart; otherwise `wl-copy`, then GTK's clipboard.
     fn copy(&self, text: &str) {
+        if copy_via_gpaste(text) {
+            return;
+        }
         let piped = Command::new("wl-copy").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().and_then(|mut c| {
             c.stdin.take().map(|mut i| i.write_all(text.as_bytes())).transpose()?;
             c.wait()
@@ -570,6 +647,18 @@ mod tests {
         assert_eq!(parse_line("ERR x.wav: No such file\n"), Some(Event::Failed("x.wav: No such file".into())));
         assert_eq!(parse_line(" <W> Initializing HtpProvider\n"), None);
         assert_eq!(parse_line("OK notanumber text"), None);
+    }
+
+    #[test]
+    fn gpaste_file_gets_the_new_item_first() {
+        let old = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<history version=\"2.0\">\n  <item kind=\"Text\" uuid=\"a\">\n    <value><![CDATA[old]]></value>\n  </item>\n</history>\n";
+        let new = gpaste_file_with(Some(old), "hello ]]> world", "b").unwrap();
+        assert!(new.find("uuid=\"b\"").unwrap() < new.find("uuid=\"a\"").unwrap());
+        assert!(new.contains("<![CDATA[hello ]]]]><![CDATA[> world]]>"));
+        assert!(new.ends_with("</history>\n") && new.matches("<item ").count() == 2);
+        let fresh = gpaste_file_with(None, "x", "c").unwrap();
+        assert!(fresh.starts_with("<?xml") && fresh.contains("uuid=\"c\"") && fresh.ends_with("</history>\n"));
+        assert_eq!(gpaste_file_with(Some("<history version=\"3.0\">"), "x", "d"), None);
     }
 
     #[test]

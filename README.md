@@ -74,6 +74,15 @@ Without the extension the bar still works; it just opens wherever the compositor
 - The engine computes the log-mel features on the CPU, runs the encoder on the NPU in 30 s windows (long
   audio is cut at pauses) and runs the token-and-duration decoder on the NPU step by step.
 
+## GPaste
+
+If the GPaste clipboard manager is running, dictations are filed in a separate GPaste history named
+`voice` (change it with `NPU_DICTATE_GPASTE_HISTORY`, or set that to an empty string to turn this off), so
+they do not mix with ordinary copies. This needs GPaste's `file` storage backend
+(`gsettings set org.gnome.GPaste storage-backend file`); with the `none` backend GPaste forgets a history
+as soon as you switch away from it. The widget pauses GPaste's tracking for a moment, sets the clipboard,
+and adds the item to `~/.local/share/gpaste/voice.xml` itself.
+
 ## Limitations
 
 - Every live update re-transcribes the whole recording, so updates slow down on long dictations (each 30 s
