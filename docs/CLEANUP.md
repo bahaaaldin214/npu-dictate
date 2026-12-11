@@ -56,7 +56,32 @@ Rules cannot repair a sentence that was abandoned half way, restore missing punc
 First attempt: the Qwen3-0.6B package (built with QAIRT 2.51) was run with `genie-t2t-run` from QAIRT
 2.45, which this project uses. The 2.45 SDK does include Genie for Linux aarch64 and it starts, but
 loading the model fails (`Could not create context from binary … err 5000`), as expected when a model is
-newer than the runtime. Next step: the same test with the QAIRT 2.51 runtime.
+newer than the runtime.
+
+Second attempt, with QAIRT 2.53.40 (runtime libraries from `lib/aarch64-oe-linux-gcc11.2`, DSP-side
+libraries from `lib/hexagon-v73/unsigned`): **it runs on the NPU under Linux.** Measured on a Dell XPS 13
+9345 with `genie-t2t-run --profile`:
+
+| | Qwen3-0.6B, 4-bit, 4096 context |
+|---|---|
+| start-up (load) | 0.94 s |
+| reading the prompt | about 2,900 tokens/s |
+| time to first token | 33-39 ms |
+| writing | 92-99 tokens/s |
+
+That is several times faster than the published figure and fast enough: a 60-word passage comes back in
+about 0.7 s once loaded.
+
+Quality with the 0.6B model, three passages from real dictations:
+
+- With a loose instruction ("clean up") it summarised and dropped half a sentence. Not acceptable.
+- With a strict one ("copy word for word, only punctuate, delete mistaken repeats") it mostly copied,
+  and repaired a real false start ("to the model I There is a I don't want to say" -> "to the model, I
+  don't want to say"). It also changed things it should not have ("it was top left corner" -> "was the
+  top-left corner", "let me tell call" -> "let me tell you") and left lower-case "i" in places.
+
+So the runtime question is answered; the open work is quality: try Qwen3-1.7B, tune the instruction,
+feed one sentence group at a time, and add the word-difference guard described above.
 
 ### 4. Suggestions for the word list (planned)
 
